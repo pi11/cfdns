@@ -22,7 +22,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app import http_checker, ping_checker
+from app import http_checker, liveinternet, ping_checker
 from app.atw import ATWClient, ATWError
 from app.atw_services import sync_atw_account
 from app.auth import COOKIE_NAME, session_token
@@ -41,6 +41,7 @@ from app.models import (
     HTTPDirectCheckResult,
     HTTPDirectNotificationState,
     HTTPNotificationState,
+    LiveInternetRegistration,
     OVHAccount,
     OVHExpirationNotificationState,
     OVHService,
@@ -110,6 +111,21 @@ async def load_app_settings(session: AsyncSession) -> AppSettings:
         session.add(app_settings)
         await session.flush()
     return app_settings
+
+
+async def registered_liveinternet_names(
+    session: AsyncSession, records: list[DNSRecord]
+) -> set[str]:
+    names = {record.name.rstrip(".").lower() for record in records}
+    if not names:
+        return set()
+    return set(
+        await session.scalars(
+            select(LiveInternetRegistration.hostname).where(
+                LiveInternetRegistration.hostname.in_(names)
+            )
+        )
+    )
 
 
 async def ovh_matches_for_records(
@@ -367,6 +383,7 @@ async def dashboard(
     if per_page != "all":
         statement = statement.offset((page - 1) * page_size).limit(page_size)
     records = list(await session.scalars(statement))
+    liveinternet_names = await registered_liveinternet_names(session, records)
     ovh_matches = await ovh_matches_for_records(session, records)
     atw_matches = await atw_matches_for_records(session, records)
     zone_groups = [
@@ -455,6 +472,7 @@ async def dashboard(
         "request": request,
         "accounts": accounts,
         "records": records,
+        "registered_liveinternet_names": liveinternet_names,
         "ovh_matches": ovh_matches,
         "atw_matches": atw_matches,
         "zone_groups": zone_groups,
@@ -808,6 +826,9 @@ async def toggle_ssl_check(
                 "ovh_matches": await ovh_matches_for_records(session, [record]),
                 "atw_matches": await atw_matches_for_records(session, [record]),
                 "ssl_eligible_types": ELIGIBLE_RECORD_TYPES,
+                "registered_liveinternet_names": await registered_liveinternet_names(
+                    session, [record]
+                ),
                 "proxy_status": current_proxy_status,
                 "proxy_filter_urls": {
                     "proxied": proxy_url("proxied"),
@@ -853,6 +874,7 @@ async def recheck_ssl(
             "ovh_matches": await ovh_matches_for_records(session, [record]),
             "atw_matches": await atw_matches_for_records(session, [record]),
             "ssl_eligible_types": ELIGIBLE_RECORD_TYPES,
+            "registered_liveinternet_names": await registered_liveinternet_names(session, [record]),
             "proxy_status": current_proxy_status,
             "proxy_filter_urls": {
                 "proxied": proxy_url("proxied"),
@@ -907,6 +929,9 @@ async def toggle_ping_check(
                 "ovh_matches": await ovh_matches_for_records(session, [record]),
                 "atw_matches": await atw_matches_for_records(session, [record]),
                 "ssl_eligible_types": ELIGIBLE_RECORD_TYPES,
+                "registered_liveinternet_names": await registered_liveinternet_names(
+                    session, [record]
+                ),
                 "proxy_status": current_proxy_status,
                 "proxy_filter_urls": {
                     "proxied": proxy_url("proxied"),
@@ -972,6 +997,9 @@ async def toggle_http_check(
                 "ovh_matches": await ovh_matches_for_records(session, [record]),
                 "atw_matches": await atw_matches_for_records(session, [record]),
                 "ssl_eligible_types": ELIGIBLE_RECORD_TYPES,
+                "registered_liveinternet_names": await registered_liveinternet_names(
+                    session, [record]
+                ),
                 "proxy_status": current_proxy_status,
                 "proxy_filter_urls": {
                     "proxied": proxy_url("proxied"),
@@ -1223,10 +1251,76 @@ async def settings_page(
             "settings": app_settings,
             "telegram_proxy": telegram_proxy,
             "global_proxy": configured_global_proxy,
+            "liveinternet_password_configured": bool(app_settings.encrypted_liveinternet_password),
+            "anticaptcha_key_configured": bool(app_settings.encrypted_anticaptcha_key),
             "message": request.query_params.get("message"),
             "error": request.query_params.get("error"),
         },
     )
+
+
+@router.post("/settings/liveinternet")
+async def save_liveinternet_settings(
+    email: str = Form(""),
+    password: str = Form(""),
+    anticaptcha_key: str = Form(""),
+    clear_anticaptcha_key: bool = Form(False),
+    session: AsyncSession = Depends(get_db),
+    config: Settings = Depends(get_settings),
+):
+    email = email.strip()
+    if email and (len(email) > 320 or "@" not in email):
+        return redirect("/settings", error="Enter a valid LiveInternet registration email.")
+    app_settings = await load_app_settings(session)
+    cipher = TokenCipher(config.encryption_key)
+    app_settings.liveinternet_email = email or None
+    if password:
+        app_settings.encrypted_liveinternet_password = cipher.encrypt(password)
+    if clear_anticaptcha_key:
+        app_settings.encrypted_anticaptcha_key = None
+    elif anticaptcha_key.strip():
+        app_settings.encrypted_anticaptcha_key = cipher.encrypt(anticaptcha_key.strip())
+    await session.commit()
+    return redirect("/settings", message="LiveInternet settings saved.")
+
+
+@router.post("/records/{record_id}/liveinternet-register")
+async def register_liveinternet_record(
+    record_id: int,
+    session: AsyncSession = Depends(get_db),
+    config: Settings = Depends(get_settings),
+):
+    record = await load_record(session, record_id)
+    hostname = record.name.rstrip(".").lower()
+    if record.record_type not in {"A", "AAAA", "CNAME"} or "*" in hostname:
+        return redirect("/", error="Only website host records can be registered.")
+    if await session.scalar(
+        select(LiveInternetRegistration.id).where(LiveInternetRegistration.hostname == hostname)
+    ):
+        return redirect("/", message=f"{hostname} is already registered from CFDNS.")
+    app_settings = await load_app_settings(session)
+    if not app_settings.liveinternet_email or not app_settings.encrypted_anticaptcha_key:
+        return redirect("/settings", error="Set a LiveInternet email and Anti-Captcha key first.")
+    cipher = TokenCipher(config.encryption_key)
+    password = (
+        cipher.decrypt(app_settings.encrypted_liveinternet_password)
+        if app_settings.encrypted_liveinternet_password
+        else "123123"
+    )
+    anticaptcha_key = cipher.decrypt(app_settings.encrypted_anticaptcha_key)
+    try:
+        await liveinternet.register_site(
+            hostname,
+            app_settings.liveinternet_email,
+            password,
+            anticaptcha_key,
+            proxy=await global_proxy(session, config),
+        )
+    except liveinternet.RegistrationError as exc:
+        return redirect("/", error=str(exc))
+    session.add(LiveInternetRegistration(hostname=hostname))
+    await session.commit()
+    return redirect("/", message=f"{hostname} registered with LiveInternet.")
 
 
 @router.post("/settings/preferences")

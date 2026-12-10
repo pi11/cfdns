@@ -148,6 +148,9 @@ class AppSettings(TimestampMixin, Base):
     encrypted_telegram_token: Mapped[str | None] = mapped_column(Text)
     encrypted_telegram_proxy: Mapped[str | None] = mapped_column(Text)
     encrypted_global_proxy: Mapped[str | None] = mapped_column(Text)
+    liveinternet_email: Mapped[str | None] = mapped_column(String(320))
+    encrypted_liveinternet_password: Mapped[str | None] = mapped_column(Text)
+    encrypted_anticaptcha_key: Mapped[str | None] = mapped_column(Text)
     telegram_bot_username: Mapped[str | None] = mapped_column(String(100))
     telegram_chat_id: Mapped[str | None] = mapped_column(String(32))
     hide_included_services: Mapped[bool] = mapped_column(
@@ -156,6 +159,13 @@ class AppSettings(TimestampMixin, Base):
     ssl_check_use_global_proxy: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
+
+
+class LiveInternetRegistration(TimestampMixin, Base):
+    __tablename__ = "liveinternet_registrations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    hostname: Mapped[str] = mapped_column(String(253), unique=True, index=True)
 
 
 class SSLNotificationState(TimestampMixin, Base):

@@ -11,6 +11,7 @@ _Illustrative dashboard populated with fictional domains and documentation-only 
 - Fast Cloudflare DNS record interface backed by a searchable local cache
 - Manage multiple Cloudflare accounts and zones from one dashboard using scoped API tokens
 - Create, edit, delete, search, filter, and synchronize DNS records without moving between Cloudflare zones
+- Register website hosts with LiveInternet using Anti-Captcha, with successful registrations tracked per hostname
 - Bulk record selection with immediate concurrent ping checks and bulk deletion
 - SSL certificate, ping, and HTTP GET monitoring with Telegram failure and recovery alerts
 - Cloudflare proxy status, TTL, comments, and monitoring health visible alongside each record
@@ -54,6 +55,17 @@ ATW IP addresses are clickable from the services table and matched against Cloud
 A and AAAA records on the DNS dashboard. See the current
 [ATW API documentation](https://admin.atw.hu/api-documentation) for token management
 and endpoint details.
+
+## LiveInternet registration
+
+In **Settings → LiveInternet registration**, enter the registration email and an
+Anti-Captcha API key. The registration password defaults to `123123`; enter another
+password there if needed. The password and API key are encrypted in the database.
+
+Use **LI Reg** next to an A, AAAA, or CNAME record to register its hostname. The
+button disappears for every record with that hostname after LiveInternet confirms
+success. Failed attempts leave the button available for retry. The configured global
+proxy is used for LiveInternet and Anti-Captcha requests.
 
 ## Installation
 
