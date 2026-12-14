@@ -7,7 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from itertools import groupby
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import (
@@ -200,6 +200,23 @@ def redirect(path: str, message: str | None = None, error: str | None = None) ->
     params = {key: value for key, value in {"message": message, "error": error}.items() if value}
     target = f"{path}?{urlencode(params)}" if params else path
     return RedirectResponse(target, status_code=303)
+
+
+def redirect_back(request: Request, message: str) -> RedirectResponse:
+    """Redirect to the page the form was posted from, keeping its filters and paging."""
+    referer = urlparse(request.headers.get("referer", ""))
+    if referer.netloc and referer.netloc != request.url.netloc:
+        return redirect("/", message=message)
+    path = (
+        referer.path if referer.path.startswith("/") and not referer.path.startswith("//") else "/"
+    )
+    params = [
+        (k, v)
+        for k, v in parse_qsl(referer.query, keep_blank_values=True)
+        if k not in ("message", "error")
+    ]
+    params.append(("message", message))
+    return RedirectResponse(f"{path}?{urlencode(params)}", status_code=303)
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -837,7 +854,7 @@ async def toggle_ssl_check(
             },
         )
     state = "enabled" if record.ssl_check_enabled else "disabled"
-    return redirect("/", message=f"SSL checks {state} for {record.name}.")
+    return redirect_back(request, f"SSL checks {state} for {record.name}.")
 
 
 @router.post("/records/{record_id}/ssl-check")
@@ -940,7 +957,7 @@ async def toggle_ping_check(
             },
         )
     state = "enabled" if record.ping_check_enabled else "disabled"
-    return redirect("/", message=f"Ping checks {state} for {record.name}.")
+    return redirect_back(request, f"Ping checks {state} for {record.name}.")
 
 
 @router.post("/records/{record_id}/http-toggle")
@@ -1008,7 +1025,7 @@ async def toggle_http_check(
             },
         )
     state = "enabled" if record.http_check_enabled else "disabled"
-    return redirect("/", message=f"GET checks {state} for {record.name}.")
+    return redirect_back(request, f"GET checks {state} for {record.name}.")
 
 
 @router.get("/logs", response_class=HTMLResponse)

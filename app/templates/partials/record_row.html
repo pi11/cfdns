@@ -5,17 +5,17 @@
     <strong>{{ record.name }}</strong>
     <small>{{ record.zone.name }} · {{ record.zone.account.name }}</small>
     {% if record.record_type in ssl_eligible_types and not record.proxied %}
-    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/ssl-toggle" method="post" hx-post="/records/{{ record.id }}/ssl-toggle" hx-target="#record-{{ record.id }}" hx-swap="outerHTML" hx-disabled-elt="find input">
+    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/ssl-toggle" method="post">
       <label><input name="enabled" type="checkbox" value="true" {% if record.ssl_check_enabled %}checked{% endif %} onchange="this.form.requestSubmit()"> Check SSL</label>
     </form>
     {% endif %}
     {% if record.record_type in ssl_eligible_types %}
-    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/http-toggle" method="post" hx-post="/records/{{ record.id }}/http-toggle" hx-target="#record-{{ record.id }}" hx-swap="outerHTML" hx-disabled-elt="find input">
+    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/http-toggle" method="post">
       <label><input name="enabled" type="checkbox" value="true" {% if record.http_check_enabled %}checked{% endif %} onchange="this.form.requestSubmit()"> Check GET</label>
     </form>
     {% endif %}
     {% if record.record_type in ssl_eligible_types %}
-    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/ping-toggle" method="post" hx-post="/records/{{ record.id }}/ping-toggle" hx-target="#record-{{ record.id }}" hx-swap="outerHTML" hx-disabled-elt="find input">
+    <form class="ssl-inline-toggle" action="/records/{{ record.id }}/ping-toggle" method="post">
       <label><input name="enabled" type="checkbox" value="true" {% if record.ping_check_enabled %}checked{% endif %} onchange="this.form.requestSubmit()"> Check ping</label>
     </form>
     {% endif %}
