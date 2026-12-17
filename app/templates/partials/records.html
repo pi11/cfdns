@@ -7,12 +7,15 @@
   <tbody class="zone-group" data-zone-id="{{ group_zone.id }}">
     <tr class="zone-summary" title="Cloudflare account: {{ group_zone.account.name }}">
       <td colspan="7">
-        <button class="zone-toggle" type="button" data-zone-id="{{ group_zone.id }}" aria-expanded="{{ 'true' if expand_zone_groups else 'false' }}">
-          <span class="zone-chevron" aria-hidden="true">›</span>
-          <strong>{{ group_zone.name }}</strong>
+        <div class="zone-heading">
+          <button class="zone-toggle" type="button" data-zone-id="{{ group_zone.id }}" aria-expanded="{{ 'true' if expand_zone_groups else 'false' }}">
+            <span class="zone-chevron" aria-hidden="true">›</span>
+            <strong>{{ group_zone.name }}</strong>
+          </button>
+          <a href="/zones/{{ group_zone.id }}/records/new" aria-label="Add record to {{ group_zone.name }}">Add record</a>
           <span>{{ group_zone.account.name }}</span>
           <small>{{ group_records|length }} record{% if group_records|length != 1 %}s{% endif %} on this page</small>
-        </button>
+        </div>
       </td>
     </tr>
     {% for record in group_records %}

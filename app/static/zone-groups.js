@@ -38,7 +38,7 @@
         group.remove();
         return;
       }
-      const count = group.querySelector('.zone-toggle small');
+      const count = group.querySelector('.zone-heading small');
       if (count) count.textContent = `${records.length} record${records.length === 1 ? '' : 's'} on this page`;
     });
     synchronizeAllToggle();
